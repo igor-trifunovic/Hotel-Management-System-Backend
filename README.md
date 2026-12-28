@@ -1,171 +1,161 @@
 # Hotel Management System — Backend
 
-Hotel Management System (HMS) is a hospitality software project designed for small and medium-sized hotels. It connects a public guest booking website with an internal hotel operations portal through a shared backend and database.
+HMS is a Spring Boot REST API for small and medium-sized hotels. Guests book directly and reception staff manage the same rooms and reservations in PostgreSQL. Once a booking is committed, the next availability check at reception reflects it.
 
-The project is developed incrementally as a professional software engineering portfolio and a foundation for a potential multi-tenant SaaS product.
+[React frontend and staff workspace](https://github.com/igor-trifunovic/Hotel-Management-System-Frontend) · [REST endpoints](#rest-endpoints) · [Local setup](#local-setup) · [Tests](#tests)
 
-## Product vision
+## What works today
 
-| Area | Target workflows |
-|---|---|
-| Guest booking | Hotel discovery, availability by room type and occupancy, rate plans, offers, checkout, reservation management and online check-in |
-| Front desk | Daily arrivals and departures, in-house guests, room calendar, reservations, check-in/check-out and guest folios |
-| Housekeeping | Prioritized cleaning tasks, room readiness and maintenance reporting on mobile devices |
-| Management | Seasonal pricing, promotions, occupancy and revenue reporting, staff administration and audit history |
+**Stack:** Java 21, Spring Boot 3.5.9, Spring Security, JJWT, BCrypt, Spring Data JPA, PostgreSQL, Flyway and Maven.
 
-## Architecture direction
+| User | Workflow |
+| --- | --- |
+| Visitor | Browse hotels and galleries, get name and location suggestions, compare available room counts and minimum nightly prices for a stay. |
+| Guest | Register, sign in, reset a password by email, book a physical room, view personal reservations, change dates and cancel. |
+| Hotel staff | List and create rooms, replace a room's bed configuration, view non-cancelled reservations, book for an existing guest and cancel a booking. |
+| Platform administrator | Create hotels and rooms, list users and inspect reservations by hotel. Staff operations also require hotel membership. |
 
-The target architecture is a modular monolith with clear domain boundaries and hotel-scoped access. The guest website and staff portal share the same Spring Boot API and PostgreSQL database. The model will evolve toward multi-tenant isolation, with further infrastructure introduced as operational needs arise.
+### How booking works
 
-> Frontend: [Hotel-Management-System-Frontend](https://github.com/igor-trifunovic/Hotel-Management-System-Frontend)
+A stay includes the arrival night and excludes the departure date. A guest leaving on July 14 frees the room for another arrival on July 14. Cancelled reservations stay in the database and no longer block availability.
 
-## Implemented capabilities
+Availability is a point-in-time result. When a booking arrives, the service locks the physical room in a transaction, checks for overlaps again and returns **409 Conflict** if another booking took the dates. A date change excludes the reservation being edited from the overlap check.
 
-- **Stateless JWT authentication** with BCrypt password hashing and USER/ADMIN roles
-- **Staff operations** with hotel-scoped room inventory, active reservation listing, staff-created bookings and cancellation
-- **Hotel search** across name and location for a date range, returning available
-  room counts and the lowest nightly price per hotel
-- **Availability check** per hotel that excludes overlapping reservations
-- **Reservations** with automatic price calculation, ownership checks and soft cancellation
-- **Password reset** by emailed single-use token, valid 30 minutes
-- **Hotel images**: a cover image per hotel plus an ordered gallery
-- **Autocomplete suggestions** for the search field
-- Consistent JSON error responses mapped from typed exceptions
+The server calculates the total from the nightly room price and number of nights. It stores that total on the reservation. Changing the room price leaves existing totals intact. Editing stay dates currently reprices the **entire stay** at the current nightly rate.
 
-## Tech stack
+## Room categories and beds (HMS-13)
 
-| Layer | Choice |
-|---|---|
-| Language / runtime | Java 21 |
-| Framework | Spring Boot 3.5.9 (Web, Data JPA, Security, Validation, Mail) |
-| Database | PostgreSQL 14 with Flyway migrations |
-| Auth | JJWT 0.12.6, BCrypt |
-| Build | Maven (wrapper included) |
+Flyway V7 introduced hotel-specific room categories. V8 links physical rooms to categories, adds occupancy limits and stores bed types and quantities. A category such as `Standard` belongs to one hotel. A bed type describes a bed's capacity and price supplement. The `room_bed` table stores one row per room and bed type.
 
-## API
+The public API still uses `SINGLE_BED` and `DOUBLE_BED` for the legacy `roomType` field. Creating a room through that API sets up its Standard category, initial bed and price adjustment. Occupancy-aware guest search and a public category catalog are future work.
 
-| Method | Endpoint | Access |
-|---|---|---|
-| POST | `/api/auth/register` | Public |
-| POST | `/api/auth/login` | Public |
-| POST | `/api/auth/forgot-password` | Public |
-| POST | `/api/auth/reset-password` | Public |
-| GET | `/api/search?query=&checkIn=&checkOut=` | Public |
-| GET | `/api/availability?hotelId=&checkIn=&checkOut=` | Public |
-| GET | `/api/hotels`, `/api/hotels/{id}`, `/api/hotels/suggestions` | Public |
-| GET | `/api/rooms?hotelId=` | Public |
-| POST | `/api/hotels`, `/api/rooms` | ADMIN |
-| POST | `/api/reservations` | Authenticated |
-| GET | `/api/reservations/me` | Authenticated |
-| PUT/DELETE | `/api/reservations/{id}` | Owner |
-| GET | `/api/reservations?hotelId=` | ADMIN |
+### Replace the beds in a room
 
-## Getting started
+Send the complete desired configuration. In this example, room ID `15` belongs to hotel `7` and bed type `8` is a single bed belonging to that hotel. Substitute existing IDs from your database.
 
-Requirements: Java 21 and PostgreSQL 14. Docker is needed for integration tests.
+```http
+PUT /api/staff/rooms/15/beds?hotelId=7
+Authorization: Bearer <staff-token>
+Content-Type: application/json
 
-1. Connect as your application role and create the database. The role must own the database or have permission to create objects in its schema.
-
-   ```sql
-   CREATE DATABASE hotelmanagementsystem;
-   ```
-
-2. Provide the configuration values, either as environment variables or in a
-   gitignored `.env` file at the project root:
-
-   ```properties
-   DB_USERNAME=your_postgresql_role
-   DB_PASSWORD=your_password
-   JWT_SECRET=base64_encoded_256_bit_key
-   MAIL_USERNAME=you@gmail.com
-   MAIL_PASSWORD=google_app_password
-   ```
-
-3. Run it. Flyway applies the migrations on startup:
-
-   ```bash
-   ./mvnw spring-boot:run
-   ```
-
-The API is then available at `http://localhost:8080`.
-
-`app.cors.allowed.origins` and `app.frontend.url` both point at
-`http://localhost:3000`, the frontend's dev server. The reset-password email links
-there, so run the frontend too if you want to exercise that flow end to end.
-
-Registration always creates a USER. To get an admin, promote a row directly:
-
-```sql
-UPDATE users SET role = 'ADMIN' WHERE email = 'you@example.com';
+[{"bedTypeId": 8, "quantity": 2}]
 ```
 
-## Staff room inventory
+On success the API returns **204 No Content**. Repeating the request leaves two single beds in the room. Any omitted bed types are removed.
 
-Use a bearer token for an account assigned to the hotel. An operator can add a
-membership by inserting the existing user and hotel IDs into the database:
+- Each bed type can appear once in the request. The sum of quantities must be between one and three.
+- The combined bed capacity must cover the room's configured maximum occupancy.
+- The service recalculates the nightly price as `category base price + room adjustment + sum(quantity × bed supplement)`. The result must be positive and fit `DECIMAL(10,2)`.
+- Staff membership and hotel-scoped lookups run before the service writes changes. Composite foreign keys enforce hotel boundaries in PostgreSQL.
+
+For local development, look up the IDs for a hotel you manage:
 
 ```sql
+SELECT id, room_number, max_occupancy, price FROM room WHERE hotel_id = 7;
+SELECT id, name, capacity, price FROM bed_type WHERE hotel_id = 7;
+```
+
+## Local setup
+
+Use **JDK 21** and a running PostgreSQL instance. The project includes the Maven wrapper. Docker is needed for the standard integration test suite.
+
+1. Create a database owned by the application role. Run this as a PostgreSQL administrator, replacing `hms_app` with your existing role.
+
+   ```sql
+   CREATE DATABASE hotelmanagementsystem OWNER hms_app;
+   ```
+
+2. In the repository root, create a local `.env` file or supply the same values through the environment. Replace the placeholders and keep credentials out of Git.
+
+   ```properties
+   DB_USERNAME=hms_app
+   DB_PASSWORD=<database-password>
+   JWT_SECRET=<base64-encoded-256-bit-key>
+   MAIL_USERNAME=<smtp-account>
+   MAIL_PASSWORD=<smtp-app-password>
+   ```
+
+   The default JDBC URL is `jdbc:postgresql://localhost:5432/hotelmanagementsystem`. For a second local instance, set `spring.datasource.url=jdbc:postgresql://127.0.0.1:5433/hotelmanagementsystem` in `.env`. To run the API on a different port, set `server.port=8081` and point the frontend's `VITE_API_URL` at that port.
+
+   To generate a fresh local JWT secret in PowerShell, run the following in the same terminal you will use for Maven. The value stays in that process environment.
+
+   ```powershell
+   $key = New-Object byte[] 32
+   [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($key)
+   $env:JWT_SECRET = [Convert]::ToBase64String($key)
+   ```
+
+3. Start the API from the project root. Flyway applies pending migrations at startup.
+
+   ```powershell
+   .\mvnw.cmd spring-boot:run
+   ```
+
+   On macOS or Linux, use `./mvnw spring-boot:run`. The default API origin is `http://localhost:8080`. The default browser origin and password-reset links use `http://localhost:3000`. If the frontend uses a different port, update both `app.cors.allowed.origins` and `app.frontend.url`. The mail configuration uses Gmail SMTP with STARTTLS.
+
+4. Verify the public catalog with `GET /api/hotels?page=0&size=1`. A fresh database can return an empty `content` array. Create a hotel before adding its first room.
+
+### Local accounts and staff access
+
+Registration creates a `USER`. For local setup, promote an existing account if needed and assign staff using actual user and hotel IDs. These are separate permissions.
+
+```sql
+UPDATE users SET role = 'ADMIN' WHERE email = 'admin@example.com';
 INSERT INTO hotel_staff (user_id, hotel_id) VALUES (42, 7);
 ```
 
-- `GET /api/staff/rooms?hotelId=7` lists the assigned hotel's rooms.
-- `POST /api/staff/rooms` creates a room. Send `hotelId`, `roomNumber`, `roomType`
-  and `price` in the JSON body.
-- Requests for an unassigned hotel return HTTP 403. Duplicate room numbers
-  within the assigned hotel return HTTP 409.
+Sign in with `POST /api/auth/login` and send `Authorization: Bearer <token>` on protected requests. Every staff operation checks current membership for the requested hotel. Missing authentication on staff routes returns `401`. Missing membership returns `403`. A room, bed type or reservation outside that hotel returns `404` when looked up within the authorized hotel.
 
-## Staff reservations
+## REST endpoints
 
-Use the bearer token of a staff member assigned to the hotel.
+Paths are relative to the API origin. Dates use ISO `YYYY-MM-DD`. Use `checkIn` and `checkOut` in search parameters, and `checkInDate` and `checkOutDate` in booking bodies.
 
-- `GET /api/staff/hotels/{hotelId}/reservations` returns the hotel's active reservations
-  ordered by check-in date and ID, newest first. Use zero-based `page` and
-  `size` to navigate the paginated response.
+| Access | Method | Path |
+| --- | --- | --- |
+| Public | POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/forgot-password`, `/api/auth/reset-password` |
+| Public | GET | `/api/hotels`, `/api/hotels/{id}`, `/api/hotels/suggestions?query=Berlin` |
+| Public | GET | `/api/search?query=Berlin&checkIn=2030-07-10&checkOut=2030-07-13` |
+| Public | GET | `/api/availability?hotelId=7&checkIn=2030-07-10&checkOut=2030-07-13`, `/api/rooms?hotelId=7` |
+| Signed in | POST | `/api/reservations` |
+| Signed in | GET | `/api/reservations/me` |
+| Reservation owner | PUT, DELETE | `/api/reservations/{id}` |
+| ADMIN | POST | `/api/hotels`, `/api/rooms` |
+| ADMIN | GET | `/api/users`, `/api/admin/test`, `/api/reservations?hotelId=7` |
+| Hotel staff | GET | `/api/staff/rooms?hotelId=7` |
+| Hotel staff | POST | `/api/staff/rooms` |
+| Hotel staff | PUT | `/api/staff/rooms/{roomId}/beds?hotelId=7` |
+| Hotel staff | GET, POST | `/api/staff/hotels/{hotelId}/reservations` |
+| Hotel staff | DELETE | `/api/staff/hotels/{hotelId}/reservations/{reservationId}` |
 
-- `POST /api/staff/hotels/{hotelId}/reservations` creates a reservation for an
-  existing guest account. Send `guestId`, `roomId`, `checkInDate` and
-  `checkOutDate` in the JSON body. The room must belong to the hotel.
-- `DELETE /api/staff/hotels/{hotelId}/reservations/{reservationId}` cancels a
-  reservation for that hotel and returns HTTP 204.
+**Create a room.** Send `{"hotelId":7,"roomNumber":"101","roomType":"DOUBLE_BED","price":120.00}`. Duplicate room numbers within a hotel return `409`.
 
-Dates use ISO format and the checkout date is exclusive. An active overlap
-returns HTTP 409. Cancellation makes the room available for the affected dates.
+**Book for a guest.** Send `{"guestId":42,"roomId":15,"checkInDate":"2030-07-10","checkOutDate":"2030-07-13"}` to the staff booking route. Guest self-booking uses the same fields except `guestId`, which comes from the authenticated account. For three nights at €120, the total is €360.
 
-## Staff access rules
+**Review reception bookings.** Use `?page=0&size=20` for the first page. The list excludes cancelled reservations and sorts by check-in date and ID, both descending. Staff cancellation returns `204`.
 
-Staff endpoints require a valid bearer token and a current membership in
-`hotel_staff` for the requested hotel. Membership grants reception access for
-that hotel and is checked on every operation. A platform administrator also
-needs a membership to use staff endpoints.
+## Code and database
 
-Staff requests without valid authentication return HTTP 401. Requests for an
-unassigned hotel return HTTP 403. A room or reservation ID outside the requested
-hotel returns HTTP 404. Removing a membership revokes staff access immediately.
+The backend runs as a single Spring Boot application. Controllers handle HTTP and map DTOs, services enforce business rules and transaction boundaries, and Spring Data repositories query PostgreSQL.
 
-## Database
+| Source | What to look for |
+| --- | --- |
+| [ReservationService](src/main/java/com/example/hotelmanagementsystem/service/ReservationService.java) | Guest and staff bookings, date changes, overlap checks and cancellations |
+| [RoomConfigurationService](src/main/java/com/example/hotelmanagementsystem/service/RoomConfigurationService.java) | Room locking, bed replacement, capacity validation and price recalculation |
+| [HotelStaffAccess](src/main/java/com/example/hotelmanagementsystem/service/HotelStaffAccess.java) | Hotel membership checks |
+| [Flyway migrations](src/main/resources/db/migration) | V1–V6 core booking schema, authentication support, images and staff membership. V7–V8 categories, occupancy, bed types and assignments. |
 
-Six migrations under `src/main/resources/db/migration` define the whole schema:
-users, hotels, rooms, reservations, password-reset tokens, hotel images and hotel staff assignments.
-`spring.jpa.hibernate.ddl-auto=none`, so Hibernate never alters tables.
-
-Use a fresh PostgreSQL database for this migration set. Import existing MySQL
-data separately if it needs to be retained.
+Flyway owns the schema. Hibernate DDL generation is disabled. Start new installations on an empty PostgreSQL database. Existing installations with the V7 schema should apply V8 through Flyway. V8 preserves existing nightly prices using a hotel-specific Standard category, room adjustments and an initial bed configuration. Back up existing data before upgrading.
 
 ## Tests
 
-With Docker running, execute the full test suite from the repository root:
+With Docker running, execute `.\mvnw.cmd verify` on Windows or `./mvnw verify` on macOS/Linux. Integration tests use PostgreSQL 14 through Testcontainers and apply the Flyway migrations. The suite covers concurrent reservations, guest and reception workflows, staff access, room inventory and bed configuration.
+
+To run the HTTP-level inventory and bed access test alone:
 
 ```powershell
-.\mvnw.cmd verify
+.\mvnw.cmd "-Dtest=StaffRoomInventoryTest" test
 ```
 
-The integration tests start PostgreSQL with Testcontainers and run the Flyway
-migrations before exercising reservation concurrency and the reservation API.
+## Roadmap
 
-## Development roadmap
-
-- Guest-first booking experience, occupancy-aware room types, rates and offers
-- Front desk lifecycle: arrivals, departures, room assignment and stay status
-- Housekeeping and room readiness workflows
-- Folios, payments, financial reporting and audit history
-- Multi-tenant SaaS evolution, observability and deployment automation
+The next guest-facing work is to expose room categories, bed layouts and occupancy limits in availability search. Later milestones include rate plans and nightly price history, arrivals and departures, housekeeping, guest folios, payments and reporting. The longer-term goal is a modular monolith that can serve multiple independent hotel operators.
