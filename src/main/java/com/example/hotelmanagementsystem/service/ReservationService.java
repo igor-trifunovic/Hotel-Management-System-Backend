@@ -3,6 +3,7 @@ package com.example.hotelmanagementsystem.service;
 import com.example.hotelmanagementsystem.dto.ReservationRequest;
 import com.example.hotelmanagementsystem.dto.StaffReservationRequest;
 import com.example.hotelmanagementsystem.enums.ReservationStatus;
+import com.example.hotelmanagementsystem.enums.Role;
 import com.example.hotelmanagementsystem.exception.ConflictException;
 import com.example.hotelmanagementsystem.model.*;
 import com.example.hotelmanagementsystem.repository.*;
@@ -41,6 +42,7 @@ public class ReservationService {
 
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User guest = userRepository.findByEmail(email)
+                .filter(account -> !account.isDisabled() && account.getRole() == Role.USER)
                 .orElseThrow(() -> new NoSuchElementException("User with email " + email + " not found"));
         return saveBooking(room, guest, request, numberOfNights);
     }
@@ -54,6 +56,7 @@ public class ReservationService {
         requireAvailable(room, request);
 
         User guest = userRepository.findById(request.getGuestId())
+                .filter(account -> !account.isDisabled() && account.getRole() == Role.USER)
                 .orElseThrow(() -> new NoSuchElementException("Guest not found."));
         return saveBooking(room, guest, request, numberOfNights);
     }
@@ -155,7 +158,8 @@ public class ReservationService {
     }
 
     // Get all reservations for the specific hotel
-    public List<Reservation> getReservationsByHotel(Long hotelId) {
+    public List<Reservation> getReservationsByHotel(String email, Long hotelId) {
+        staffAccess.requireMembership(email, hotelId);
         return reservationRepository.findByRoomHotelId(hotelId);
     }
 

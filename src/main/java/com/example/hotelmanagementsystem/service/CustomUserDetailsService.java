@@ -22,6 +22,7 @@ public class CustomUserDetailsService implements UserDetailsService {
             throws UsernameNotFoundException {
 
         User user = userRepository.findByEmail(email)
+                .filter(account -> !account.isDisabled())
                 .orElseThrow(() ->
                         new UsernameNotFoundException("User not found"));
 

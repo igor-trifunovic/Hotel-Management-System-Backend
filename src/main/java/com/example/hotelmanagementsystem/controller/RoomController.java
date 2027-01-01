@@ -19,8 +19,8 @@ public class RoomController {
     }
 
     @PostMapping
-    public RoomResponse createRoom(@RequestBody @Valid CreateRoomRequest request) {
-        return RoomResponse.from(roomService.createRoom(request));
+    public RoomResponse createRoom(java.security.Principal staff, @RequestBody @Valid CreateRoomRequest request) {
+        return RoomResponse.from(roomService.createStaffRoom(staff.getName(), request));
     }
 
     @GetMapping

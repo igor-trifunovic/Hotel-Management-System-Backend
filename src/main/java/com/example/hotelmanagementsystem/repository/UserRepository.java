@@ -9,6 +9,8 @@ import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
+    boolean existsByEmailIgnoreCase(String email);
+
     Optional<User> findByEmail(String email);
 
     @Query(value = """
@@ -17,6 +19,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
                 FROM hotel_staff staff
                 JOIN users u ON u.id = staff.user_id
                 WHERE u.email = :email AND staff.hotel_id = :hotelId
+                  AND NOT u.disabled AND u.role IN ('RECEPTIONIST', 'MANAGER')
             )
             """, nativeQuery = true)
     boolean isStaffAtHotel(@Param("email") String email, @Param("hotelId") Long hotelId);

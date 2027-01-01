@@ -52,7 +52,7 @@ class StaffRoomInventoryTest extends AbstractIntegrationTest {
                 .name("Inventory Staff")
                 .email(UUID.randomUUID() + "@example.com")
                 .password("unused-test-value")
-                .role(Role.USER)
+                .role(Role.MANAGER)
                 .build());
         jdbc.sql("INSERT INTO hotel_staff (user_id, hotel_id) VALUES (:userId, :hotelId)")
                 .param("userId", staff.getId())
@@ -64,19 +64,19 @@ class StaffRoomInventoryTest extends AbstractIntegrationTest {
                 .andExpect(status().isUnauthorized());
         mvc.perform(inventory("Bearer invalid-token", assignedHotelId))
                 .andExpect(status().isUnauthorized());
-        User admin = users.save(User.builder()
-                .name("Platform Admin")
+        User unassigned = users.save(User.builder()
+                .name("Unassigned manager")
                 .email(UUID.randomUUID() + "@example.com")
                 .password("unused-test-value")
-                .role(Role.ADMIN)
+                .role(Role.MANAGER)
                 .build());
-        String adminBearer = "Bearer " + tokens.generateToken(admin);
-        mvc.perform(inventory(adminBearer, assignedHotelId)).andExpect(status().isForbidden());
+        String unassignedBearer = "Bearer " + tokens.generateToken(unassigned);
+        mvc.perform(inventory(unassignedBearer, assignedHotelId)).andExpect(status().isForbidden());
 
         mvc.perform(get("/api/rooms").param("hotelId", Long.toString(assignedHotelId)))
                 .andExpect(status().isOk());
         mvc.perform(post("/api/rooms").header(HttpHeaders.AUTHORIZATION, bearer)
-                .contentType(MediaType.APPLICATION_JSON).content(roomBody(assignedHotelId)))
+                .contentType(MediaType.APPLICATION_JSON).content(roomBody(otherHotelId)))
                 .andExpect(status().isForbidden());
         mvc.perform(inventory(bearer, otherHotelId)).andExpect(status().isForbidden());
         mvc.perform(createRoom(bearer, otherHotelId)).andExpect(status().isForbidden());

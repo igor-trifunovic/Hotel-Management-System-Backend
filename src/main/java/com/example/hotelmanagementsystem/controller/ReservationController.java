@@ -22,8 +22,8 @@ public class ReservationController {
     }
 
     @GetMapping
-    public List<ReservationResponse> getReservationsByHotel(@RequestParam Long hotelId) {
-        return reservationService.getReservationsByHotel(hotelId).stream()
+    public List<ReservationResponse> getReservationsByHotel(java.security.Principal staff, @RequestParam Long hotelId) {
+        return reservationService.getReservationsByHotel(staff.getName(), hotelId).stream()
                 .map(ReservationResponse::from)
                 .toList();
     }

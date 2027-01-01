@@ -40,7 +40,7 @@ class RoomConfigurationServiceTest extends AbstractIntegrationTest {
         roomId = createDoubleRoom(hotelId).getId();
         Long userId = jdbc.sql("""
                 INSERT INTO users (name, email, password, role)
-                VALUES ('Staff', ?, 'unused', 'USER') RETURNING id
+                VALUES ('Staff', ?, 'unused', 'MANAGER') RETURNING id
                 """).param(email).query(Long.class).single();
         jdbc.sql("INSERT INTO hotel_staff (user_id, hotel_id) VALUES (?, ?)")
                 .params(userId, hotelId).update();
