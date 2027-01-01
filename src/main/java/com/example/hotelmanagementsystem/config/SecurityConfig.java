@@ -61,13 +61,14 @@ public class SecurityConfig {
                                 "/images/**"
                         ).permitAll()
                         .requestMatchers("/api/auth/**").permitAll()
-                        .requestMatchers("/api/staff/**").authenticated()
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        // Reads above are public; every other method on hotels and rooms is admin-only
-                        .requestMatchers("/api/hotels/**", "/api/rooms/**").hasRole("ADMIN")
-                        .requestMatchers("/api/users/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/api/reservations/me").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/reservations/**").hasRole("ADMIN")
+                        .requestMatchers("/api/staff/hotels/*/accounts/**").hasRole("MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/api/staff/rooms/**").hasAnyRole("RECEPTIONIST", "MANAGER")
+                        .requestMatchers("/api/staff/rooms/**", "/api/rooms/**").hasRole("MANAGER")
+                        .requestMatchers("/api/staff/**").hasAnyRole("RECEPTIONIST", "MANAGER")
+                        .requestMatchers("/api/admin/**", "/api/users/**", "/api/hotels/**").denyAll()
+                        .requestMatchers(HttpMethod.GET, "/api/reservations/me").hasRole("USER")
+                        .requestMatchers(HttpMethod.GET, "/api/reservations/**").hasAnyRole("RECEPTIONIST", "MANAGER")
+                        .requestMatchers("/api/reservations/**").hasRole("USER")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(errors -> errors.defaultAuthenticationEntryPointFor(

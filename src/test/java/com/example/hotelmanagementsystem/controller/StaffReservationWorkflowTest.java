@@ -53,8 +53,8 @@ class StaffReservationWorkflowTest extends AbstractIntegrationTest {
         Room otherRoom = saveRoom("HMS 05 Other Hotel");
         Long hotelId = room.getHotel().getId();
         Long otherHotelId = otherRoom.getHotel().getId();
-        User staff = saveUser("Receptionist");
-        User guest = saveUser("Guest");
+        User staff = saveUser("Receptionist", Role.RECEPTIONIST);
+        User guest = saveUser("Guest", Role.USER);
 
         jdbc.sql("INSERT INTO hotel_staff (user_id, hotel_id) VALUES (:userId, :hotelId)")
                 .param("userId", staff.getId()).param("hotelId", hotelId).update();
@@ -146,9 +146,9 @@ class StaffReservationWorkflowTest extends AbstractIntegrationTest {
                 saved.getId(), "101", RoomType.DOUBLE_BED, new BigDecimal("120.00")));
     }
 
-    private User saveUser(String name) {
+    private User saveUser(String name, Role role) {
         return users.save(User.builder().name(name).email(UUID.randomUUID() + "@example.com")
-                .password("unused-test-value").role(Role.USER).build());
+                .password("unused-test-value").role(role).build());
     }
 
     private String bookingBody(Long roomId, Long guestId, LocalDate checkIn, LocalDate checkOut) {

@@ -3,21 +3,22 @@ package com.example.hotelmanagementsystem.service;
 import com.example.hotelmanagementsystem.dto.CreateRoomRequest;
 import com.example.hotelmanagementsystem.exception.ConflictException;
 import com.example.hotelmanagementsystem.model.BedType;
+import com.example.hotelmanagementsystem.model.Hotel;
+import com.example.hotelmanagementsystem.model.Room;
 import com.example.hotelmanagementsystem.model.RoomBed;
 import com.example.hotelmanagementsystem.model.RoomType;
-import com.example.hotelmanagementsystem.model.Hotel;
 import com.example.hotelmanagementsystem.repository.BedTypeRepository;
-import com.example.hotelmanagementsystem.repository.RoomTypeRepository;
-import com.example.hotelmanagementsystem.repository.RoomBedRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.transaction.annotation.Transactional;
-import java.math.BigDecimal;
-import com.example.hotelmanagementsystem.model.Room;
 import com.example.hotelmanagementsystem.repository.HotelRepository;
+import com.example.hotelmanagementsystem.repository.RoomBedRepository;
 import com.example.hotelmanagementsystem.repository.RoomRepository;
+import com.example.hotelmanagementsystem.repository.RoomTypeRepository;
+import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.NoSuchElementException;
 
@@ -41,7 +42,7 @@ public class RoomService {
 
     @Transactional
     public Room createStaffRoom(String email, CreateRoomRequest request) {
-        staffAccess.requireMembership(email, request.hotelId());
+        staffAccess.requireManager(email, request.hotelId());
         return createRoom(request);
     }
 

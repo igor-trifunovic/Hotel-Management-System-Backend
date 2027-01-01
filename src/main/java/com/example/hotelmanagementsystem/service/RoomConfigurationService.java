@@ -28,7 +28,7 @@ public class RoomConfigurationService {
 
     @Transactional
     public void updateBedConfiguration(String email, Long hotelId, Long roomId, List<BedAssignment> beds) {
-        staffAccess.requireMembership(email, hotelId);
+        staffAccess.requireManager(email, hotelId);
         Room room = rooms.findHotelRoomForUpdate(roomId, hotelId)
                 .orElseThrow(() -> new NoSuchElementException("Room not found in this hotel."));
 
